@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Executive Command Centre</title>
+<meta name="claude:search" content="An interactive demo of a refined command centre app shared by an executive and their executive assistant. Switch between the principal and EA views to work a decision queue with keyboard shortcuts, clear reminders, send requests with undo, and follow a live agenda with a now line. Minimal graphite interface with hairline borders and a single periwinkle accent, in the spirit of Linear or Superhuman.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Newsreader:ital,opsz,wght@1,6..72,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, exact, expensive; software a CEO trusts without thinking
+   IDEA: a private operating system for one leader and their EA
+   PICTURE: the working app shell: sidebar, focused pane, decision queue, live agenda
+   COLOUR and TYPE: graphite or paper, hairlines, one periwinkle accent; Inter Tight, Newsreader italic for the greeting
+   LAYOUT: top bar, sidebar + focused pane on desktop, bottom tabs on phone */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#0b0b0d);--pane:light-dark(#ffffff,#121215);--hov:light-dark(#f0f0ee,#1a1a1f);--line:light-dark(#e6e6e3,#232329);--ink:light-dark(#111114,#ececef);--mute:light-dark(#6c6c74,#8a8a95);--acc:light-dark(#3b4bd8,#8b98ff);--accs:light-dark(#eef0ff,#1b1e3a);--ok:light-dark(#227a52,#5cc796)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:20;height:56px;display:flex;align-items:center;gap:16px;padding:0 max(2.5vw,14px);background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.mark{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.mark i{width:18px;height:18px;border-radius:5px;background:var(--ink);display:grid;place-items:center}
+.mark i::after{content:"";width:6px;height:6px;border-radius:2px;background:var(--bg)}
+.tz{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-left:auto}
+.tz b{color:var(--ink);font-weight:500}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;padding:3px;background:var(--pane)}
+.seg button{padding:6px 12px;border-radius:6px;font-size:14px;font-weight:500;color:var(--mute);min-height:34px;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--hov);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.me{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:12.5px;font-weight:600;flex:none;background:var(--pane)}
+@media(max-width:760px){.tz{display:none}.seg{margin-left:auto}}
+</style>
+<header class="top">
+  <span class="mark"><i></i>Command</span>
+  <span class="tz" id="tz"></span>
+  <div class="seg" role="group" aria-label="Signed-in view">
+    <button id="vBoss" aria-pressed="true">Principal</button>
+    <button id="vEa" aria-pressed="false">Assistant</button>
+  </div>
+  <span class="me" id="me">NA</span>
+</header>
+
+<style>
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:calc(100vh - 56px)}
+.side{border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:2px;position:sticky;top:56px;height:calc(100vh - 56px)}
+.nv{display:flex;align-items:center;gap:11px;padding:8px 10px;border-radius:8px;color:var(--mute);font-weight:500;width:100%;text-align:left;min-height:38px}
+.nv svg{width:17px;height:17px;flex:none}
+.nv:hover{background:var(--hov);color:var(--ink)}
+.nv[aria-current=page]{background:var(--hov);color:var(--ink)}
+.nv .n{margin-left:auto;font-size:12.5px;color:var(--mute)}
+.nv[aria-current=page] .n{color:var(--acc)}
+.credit{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);font-size:13px;color:var(--mute);line-height:1.45}
+.credit b{display:block;color:var(--ink);font-weight:500}
+.tabs{display:none}
+@media(max-width:760px){
+  .shell{grid-template-columns:minmax(0,1fr)}.side{display:none}
+  .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--pane) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabs .nv{flex-direction:column;gap:3px;font-size:12.5px;padding:6px 2px;justify-content:center;min-height:52px;text-align:center;position:relative}
+  .tabs .nv[aria-current=page]{background:none;color:var(--ink)}
+  .tabs .nv .n{position:absolute;top:3px;left:calc(50% + 8px);margin:0;font-size:11px;min-width:17px;height:17px;border-radius:9px;background:var(--acc);color:#fff;display:grid;place-items:center;padding:0 4px}
+  .tabs .nv .n:empty{display:none}
+}
+</style>
+
+<style>
+.main{padding:clamp(22px,3.5vw,44px) clamp(16px,4vw,56px) 60px;max-width:900px;width:100%}
+@media(max-width:760px){.main{padding-bottom:110px}.cmd kbd{display:none}}
+.greet{font:italic 400 20px Newsreader,Georgia,serif;color:var(--mute);margin:0 0 2px}
+h1{font-size:clamp(30px,4.4vw,40px);line-height:1.08;font-weight:600;letter-spacing:-.025em;margin:0}
+.lede{color:var(--mute);margin:6px 0 20px;max-width:60ch}
+.cmd{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--pane);border-radius:11px;padding:0 6px 0 14px;margin-bottom:26px;box-shadow:0 1px 0 var(--line)}
+.cmd:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px var(--accs)}
+.cmd svg{width:16px;height:16px;color:var(--mute);flex:none}
+.cmd input{flex:1;border:0;background:none;outline:0;min-height:48px;font-size:16px}
+kbd{font:500 12px "Inter Tight",sans-serif;color:var(--mute);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--bg);white-space:nowrap}
+.sec{font-size:13px;color:var(--mute);font-weight:500;margin:26px 0 8px;display:flex;justify-content:space-between}
+.list{border:1px solid var(--line);border-radius:12px;background:var(--pane);overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .ti{font-weight:500}
+.meta{font-size:13.5px;color:var(--mute)}
+.chip{font-size:12.5px;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 7px;margin-left:8px;white-space:nowrap;font-weight:500}
+.chip.a{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 35%,transparent)}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.ra{display:flex;gap:6px}
+.b{border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:14px;font-weight:500;min-height:38px;background:var(--pane);white-space:nowrap;transition:background .15s}
+.b:hover{background:var(--hov)}
+.b.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.empty{padding:28px 16px;text-align:center;color:var(--mute)}
+@media(max-width:520px){.row{grid-template-columns:minmax(0,1fr)}.ra{flex-wrap:wrap}}
+</style>
+
+<style>
+.next{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:end;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--pane)}
+.next .ti{font-size:21px;font-weight:600;letter-spacing:-.015em}
+.next .in{font-size:28px;font-weight:600;letter-spacing:-.02em;text-align:right;white-space:nowrap}
+.track{grid-column:1/-1;height:3px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:8px}
+.track i{display:block;height:100%;background:var(--acc)}
+.ag{list-style:none;margin:0;padding:0}
+.ag li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:16px;padding:13px 16px;border-top:1px solid var(--line);position:relative}
+.ag li:first-child{border-top:0}
+.ag .t{color:var(--mute);font-size:14.5px;padding-top:1px;white-space:nowrap}
+.ag .past{opacity:.45}
+.ag .now{background:var(--accs)}
+.ag .now .t{color:var(--acc);font-weight:600}
+.nowline{height:0;border-top:1.5px solid var(--acc);position:relative;margin:0 16px}
+.nowline span{position:absolute;right:0;top:-9px;font-size:11.5px;line-height:16px;font-weight:600;color:var(--acc);background:var(--pane);padding:0 0 0 8px;white-space:nowrap}
+.nowline::before{content:"";position:absolute;left:-4px;top:-4.5px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+</style>
+
+<style>
+.q{border:1px solid var(--line);border-radius:14px;background:var(--pane);padding:24px;box-shadow:0 18px 40px -28px light-dark(rgba(0,0,0,.25),#000)}
+.qh{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:14px}
+.q h2{font-size:24px;line-height:1.2;letter-spacing:-.02em;font-weight:600;margin:0 0 8px}
+.q p{margin:0 0 16px;color:var(--mute);max-width:60ch}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:20px}
+.facts div{background:var(--pane);padding:10px 12px}
+.facts span{display:block;font-size:12.5px;color:var(--mute)}
+.facts b{font-weight:500}
+.qa{display:flex;flex-wrap:wrap;gap:8px}
+.qa .b{min-height:44px;padding:9px 16px;display:flex;gap:10px;align-items:center}
+.qa .b.p kbd{background:transparent;color:inherit;border-color:color-mix(in srgb,var(--bg) 40%,transparent)}
+.dots{display:flex;gap:5px;margin-top:18px}
+.dots i{width:22px;height:3px;border-radius:2px;background:var(--line)}
+.dots i.on{background:var(--ink)}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:620px){.board{grid-template-columns:minmax(0,1fr)}}
+.lane .sec{margin-top:0}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--pane);padding:12px;margin-bottom:8px}
+.card .ra{margin-top:10px}
+.foot{margin-top:40px;font-size:13px;color:var(--mute);display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between}
+.foot button{color:var(--mute);text-decoration:underline;text-underline-offset:3px;font-size:13px;min-height:32px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);opacity:0;pointer-events:none;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:10px 10px 10px 16px;border-radius:10px;font-size:14.5px;font-weight:500;transition:.22s;z-index:30;max-width:calc(100% - 28px)}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{color:var(--bg);border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);border-radius:7px;padding:5px 10px;font-weight:600;min-height:32px}
+@media(max-width:760px){.toast{bottom:92px}}
+</style>
+
+<div class="shell">
+  <nav class="side" id="side" aria-label="Sections"></nav>
+  <main class="main" id="main"></main>
+</div>
+<nav class="tabs" id="tabs" aria-label="Sections"></nav>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="tmsg"></span><button id="undo">Undo</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=m=>{m=((m%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const nowM=()=>{const d=new Date();return d.getHours()*60+d.getMinutes()};
+const clock=()=>hm(nowM());
+const BASE=Math.floor(nowM()/30)*30;
+const I={
+ today:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+ decide:'<circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.3 2.4 2.4 4.8-5"/>',
+ remind:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>',
+ asks:'<path d="M4 5.5h16v10H9l-5 4z"/>',
+ brief:'<path d="M6 3.5h9l3 3v14H6z"/><path d="M9 10h6M9 13.5h6M9 17h4"/>',
+ tasks:'<rect x="3.5" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="16.5" y="4" width="4" height="7" rx="1.5"/>',
+ log:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+ search:'<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'
+};
+const ic=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
+
+const fresh=()=>({
+ role:'boss',sec:{boss:'today',ea:'req'},
+ agenda:[
+  {o:-150,ti:'Daily brief reviewed',n:'Markets, deal flow, sector news'},
+  {o:-90,ti:'Investor call · Lakeside Capital',n:'Prep notes and Q3 numbers attached',c:'Prepared'},
+  {o:-30,ti:'Board deck review with the CFO',n:'Version 3 received and annotated'},
+  {o:30,ti:'Protected focus time',n:'No meetings may be booked here'},
+  {o:90,ti:'Interview · Head of Operations',n:'CV and scorecard in the shared folder'},
+  {o:150,ti:'Sign-off with David',n:'Ten minutes to close the day and set tomorrow'},
+  {o:240,ti:'Car to the airport',n:'LOS → LHR · Seat 3A · Lounge booked',c:'Travel'}
+ ],
+ brief:[
+  ['Markets','Oil steady; naira firmer against the dollar; US Treasury yields flat after the Fed held rates.'],
+  ['Deal flow','Lakeside Capital closed a new fund last week. Worth acknowledging on today’s call.'],
+  ['Sector','A new solar tender is open for northern Nigeria; bids are due next month.']
+ ],
+ decisions:[
+  {id:1,ti:'Approve the Q1 leadership offsite venue',n:'Two venues compared on cost, capacity and AV. The Lekki option is cheaper and includes equipment.',f:[['Recommended','Lekki venue'],['Cost','₦4.2m all-in'],['Needed by','Friday']],st:'open'},
+  {id:2,ti:'Sign the NDA with Lakeside Capital',n:'Legal has reviewed it with no changes requested. Signing unlocks data-room access.',f:[['Reviewed by','Legal'],['Risk','Standard terms'],['Needed by','Thursday']],st:'open'},
+  {id:3,ti:'Accept the keynote at the Africa Infrastructure Summit',n:'Nairobi, 12 February. Your diary is clear and the audience is mostly LPs and DFIs.',f:[['Travel','2 nights'],['Flights','≈ $650'],['Reply by','Next week']],st:'open'}
+ ],
+ reminders:[
+  {id:1,ti:'Call your mother — it’s her birthday',n:'Flowers delivered at 10:00',st:'open'},
+  {id:2,ti:'Thank Tunde for the introduction',n:'A draft is waiting in your inbox',st:'open'},
+  {id:3,ti:'Passport is in the travel pouch',n:'Front pocket, with the boarding pass',st:'open'}
+ ],
+ asks:[{id:1,ti:'Dinner in London on Thursday for four, near Mayfair',st:'doing',at:hm(BASE-60)}],
+ tasks:[
+  {id:1,ti:'Confirm London hotel, 3 nights',n:'Walking distance to the client office',l:'todo'},
+  {id:2,ti:'Reschedule dentist to next week',n:'Personal',l:'todo'},
+  {id:3,ti:'Board deck v3 from finance',n:'Chased twice',l:'wait'},
+  {id:4,ti:'Daily brief sent',n:hm(BASE-180),l:'done'}
+ ],
+ log:[{at:hm(BASE-180),t:'David sent the daily brief'}],
+ nx:100
+});
+let S;try{S=JSON.parse(localStorage.getItem('ecc3'))||fresh()}catch(e){S=fresh()}
+const save=()=>{try{localStorage.setItem('ecc3',JSON.stringify(S))}catch(e){}};
+let prev=null;
+const snap=()=>{prev=JSON.stringify(S)};
+const toast=(m,u)=>{$('tmsg').textContent=m;$('undo').hidden=!u;$('toast').classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>$('toast').classList.remove('on'),4000)};
+const log=t=>S.log.unshift({at:clock(),t});
+
+const openD=()=>S.decisions.filter(d=>d.st==='open'),openR=()=>S.reminders.filter(r=>r.st==='open'),openA=()=>S.asks.filter(a=>a.st!=='done');
+const NAV={
+ boss:[['today','Today'],['decide','Decisions',()=>openD().length],['remind','Reminders',()=>openR().length],['asks','Requests',()=>openA().length],['brief','Brief']],
+ ea:[['req','Requests',()=>openA().length],['tasks','Tasks',()=>S.tasks.filter(t=>t.l!=='done').length],['decide','Decisions',()=>openD().length],['log','Activity']]
+};
+const ICK={req:'asks',tasks:'tasks',log:'log'};
+
+function nav(){
+ const items=NAV[S.role],cur=S.sec[S.role];
+ const html=items.map(([k,l,c])=>`<button class="nv" data-sec="${k}" ${k===cur?'aria-current="page"':''}>${ic(ICK[k]&&S.role==='ea'?ICK[k]:k)}<span>${l}</span><span class="n">${c&&c()?c():''}</span></button>`).join('');
+ $('side').innerHTML=html+`<div class="credit"><b>Designed by David Oluwatosin Israel</b>Executive Assistant to founders and investors · davidsoniisrael@gmail.com</div>`;
+ $('tabs').innerHTML=html;
+}
+
+const head=(t,l)=>{const h=new Date().getHours(),boss=S.role==='boss';
+ return `<p class="greet">${h<12?'Good morning':h<17?'Good afternoon':'Good evening'}, ${boss?'Ngozi':'David'}</p><h1>${t}</h1><p class="lede">${l}</p>
+ <form class="cmd" id="cmd">${ic('search')}<input id="cmdIn" autocomplete="off" aria-label="${boss?'Ask David':'Nudge Ngozi'}" placeholder="${boss?'Ask David anything':'Nudge Ngozi with a reminder'}"><kbd>/</kbd></form>`};
+const row=(ti,meta,acts)=>`<div class="row"><div><div class="ti">${ti}</div><div class="meta">${meta}</div></div><div class="ra">${acts||''}</div></div>`;
+const list=(rows,e)=>rows.length?`<div class="list">${rows.join('')}</div>`:`<div class="list"><div class="empty">${e}</div></div>`;
+
+const V={
+ today(){
+  const nm=nowM(),ag=S.agenda.map(a=>({...a,m:BASE+a.o}));
+  const nx=ag.find(a=>a.m>nm),cur=[...ag].reverse().find(a=>a.m<=nm);
+  const gap=nx?nx.m-nm:0,fr=nx&&cur?Math.min(1,(nm-cur.m)/(nx.m-cur.m)):0;
+  let lis='',drawn=false;
+  ag.forEach(a=>{if(!drawn&&a.m>nm){lis+=`<li style="display:block;padding:0;border:0"><div class="nowline"><span>Now ${clock()}</span></div></li>`;drawn=true}
+   lis+=`<li class="${a===cur?'now':a.m<nm?'past':''}"><span class="t">${hm(a.m)}</span><div><span class="ti" style="font-weight:500">${esc(a.ti)}</span>${a.c?`<span class="chip a">${esc(a.c)}</span>`:''}<div class="meta">${esc(a.n)}</div></div></li>`});
+  return head('Today',`${openD().length} decisions and ${openR().length} reminders need you. Everything else is in hand.`)+
+  (nx?`<div class="next"><div><div class="meta">Up next · ${hm(nx.m)}</div><div class="ti">${esc(nx.ti)}</div><div class="meta">${esc(nx.n)}</div></div><div class="in"><span class="meta" style="display:block;font-weight:400;font-size:13px">in</span>${gap>=60?Math.floor(gap/60)+'h ':''}${gap%60}m</div><div class="track"><i style="width:${(fr*100).toFixed(1)}%"></i></div></div>`:'')+
+  `<div class="sec"><span>Agenda</span><span>${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</span></div><div class="list"><ul class="ag">${lis}</ul></div>
+  <p class="meta" style="margin-top:14px">Sample principal, schedule and data for demonstration.</p>`;
+ },
+ decide(){
+  const o=openD(),boss=S.role==='boss';
+  if(!boss)return head('Decisions','What Ngozi has cleared, declined or parked — updated the moment she acts.')+list(S.decisions.map(d=>row(esc(d.ti),{open:'Awaiting Ngozi',approved:'<span style="color:var(--ok)">Approved</span>',declined:'Declined',later:'Parked for sign-off'}[d.st])),'');
+  if(!o.length)return head('Decisions','Researched, summarised and queued by David.')+`<div class="q" style="text-align:center"><h2>You’re clear.</h2><p style="margin:0 auto">Nothing is awaiting your decision.</p></div>`;
+  const d=o[0],i=S.decisions.filter(x=>x.st!=='open').length;
+  return head('Decisions','Researched, summarised and queued by David. One at a time.')+
+  `<div class="q"><div class="qh"><span>${o.length} awaiting you</span><span>Prepared by David</span></div><h2>${esc(d.ti)}</h2><p>${esc(d.n)}</p>
+  <div class="facts">${d.f.map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+  <div class="qa"><button class="b p" data-dec="${d.id}" data-v="approved">Approve <kbd>A</kbd></button><button class="b" data-dec="${d.id}" data-v="declined">Decline <kbd>D</kbd></button><button class="b" data-dec="${d.id}" data-v="later">Discuss at sign-off <kbd>L</kbd></button></div>
+  <div class="dots">${S.decisions.map((x,j)=>`<i class="${j<=i?'on':''}"></i>`).join('')}</div></div>`;
+ },
+ remind(){
+  return head('Reminders','The small things that matter. Some set by you, some by David.')+
+  list(openR().map(r=>row(esc(r.ti)+(r.ea?'<span class="chip a">From David</span>':''),esc(r.n),`<button class="b" data-rem="${r.id}" data-v="snooze">In 1 hour</button><button class="b p" data-rem="${r.id}" data-v="done">Done</button>`)),'All done for today.');
+ },
+ asks(){
+  const st={open:'<span class="chip">Sent</span>',doing:'<span class="chip a">In progress</span>',done:'<span class="chip ok">Done</span>'};
+  return head('Requests','Everything you’ve handed to David, and where it stands.')+list(S.asks.map(a=>row(esc(a.ti),'Sent '+esc(a.at),st[a.st])),'Nothing requested yet. Use the bar above.');
+ },
+ brief(){
+  return head('Daily brief','Prepared by David before your first call. Three things worth knowing.')+list(S.brief.map(([k,v])=>row(esc(k),esc(v))),'')+`<p class="meta" style="margin-top:14px">Sample brief for demonstration.</p>`;
+ },
+ req(){
+  return head('Requests','From Ngozi, in real time.')+list(openA().map(a=>row(esc(a.ti),'Sent '+esc(a.at)+(a.st==='doing'?' · In progress':''),(a.st==='open'?`<button class="b" data-ask="${a.id}" data-v="doing">Start</button>`:'')+`<button class="b p" data-ask="${a.id}" data-v="done">Complete</button>`)),'No open requests.');
+ },
+ tasks(){
+  const L=[['todo','To do'],['wait','Waiting on others'],['done','Done']];
+  return head('Tasks','Everything moving behind the scenes. Approvals arrive here automatically.')+`<div class="board">${L.map(([k,l])=>{const t=S.tasks.filter(x=>x.l===k);return `<div class="lane"><div class="sec"><span>${l}</span><span>${t.length}</span></div>${t.map(x=>`<div class="card"><div class="ti" style="font-weight:500">${esc(x.ti)}</div><div class="meta">${esc(x.n)}</div>${k!=='done'?`<div class="ra">${k==='todo'?`<button class="b" data-task="${x.id}" data-v="wait">Waiting</button>`:''}<button class="b" data-task="${x.id}" data-v="done">Done</button></div>`:''}</div>`).join('')}</div>`}).join('')}</div>`;
+ },
+ log(){
+  return head('Activity','Every action by either of you, in order.')+list(S.log.slice(0,12).map(l=>row(esc(l.t),esc(l.at))),'');
+ }
+};
+
+function render(){
+ const boss=S.role==='boss';
+ $('vBoss').setAttribute('aria-pressed',boss);$('vEa').setAttribute('aria-pressed',!boss);
+ $('me').textContent=boss?'NA':'DI';
+ const z=[['Lagos','Africa/Lagos'],['London','Europe/London'],['New York','America/New_York']];
+ $('tz').innerHTML=z.map(([n,t])=>{let v='';try{v=new Date().toLocaleTimeString('en-GB',{timeZone:t,hour:'2-digit',minute:'2-digit'})}catch(e){}return `<span>${n} <b>${v}</b></span>`}).join('');
+ nav();
+ const keep=document.activeElement&&document.activeElement.id==='cmdIn'?$('cmdIn').value:null;
+ $('main').innerHTML=V[S.sec[S.role]]()+`<div class="foot"><span>Concept and design · David Oluwatosin Israel</span><button id="reset">Reset demo</button></div>`;
+ if(keep!==null){$('cmdIn').value=keep;$('cmdIn').focus()}
+ $('cmd').addEventListener('submit',send);
+ save();
+}
+function send(e){e.preventDefault();const v=$('cmdIn').value.trim();if(!v)return;snap();
+ if(S.role==='boss'){S.asks.unshift({id:S.nx++,ti:v,st:'open',at:clock()});log('Ngozi asked: '+v);S.sec.boss='asks';toast('Sent to David',1)}
+ else{S.reminders.unshift({id:S.nx++,ti:v,n:'Set by David at '+clock(),st:'open',ea:1});log('David added a reminder: '+v);toast('Added to Ngozi’s reminders',1)}
+ render()}
+function decide(id,v){const d=S.decisions.find(x=>x.id==id);if(!d)return;snap();d.st=v;
+ if(v==='approved'){S.tasks.unshift({id:S.nx++,ti:'Action: '+d.ti.replace(/^(Approve|Sign|Accept) the /,''),n:'Approved by Ngozi at '+clock(),l:'todo'});log('Ngozi approved: '+d.ti);toast('Approved · sent to David',1)}
+ else{log('Ngozi '+(v==='declined'?'declined: ':'parked for sign-off: ')+d.ti);toast(v==='declined'?'Declined · David will reply':'Parked for tonight’s sign-off',1)}
+ render()}
+
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.id==='vBoss'||b.id==='vEa'){S.role=b.id==='vBoss'?'boss':'ea';render();scrollTo(0,0);return}
+ if(b.dataset.sec){S.sec[S.role]=b.dataset.sec;render();scrollTo(0,0);return}
+ if(b.id==='undo'){if(prev){S=JSON.parse(prev);prev=null;render();toast('Undone')}return}
+ if(b.id==='reset'){S=fresh();render();toast('Demo reset');return}
+ const v=b.dataset.v;
+ if(b.dataset.dec)return decide(b.dataset.dec,v);
+ if(b.dataset.rem){const r=S.reminders.find(x=>x.id==b.dataset.rem);snap();
+  if(v==='done'){r.st='done';log('Ngozi completed: '+r.ti);toast('Marked done',1)}
+  else{r.st='snoozed';log('Ngozi snoozed: '+r.ti);toast('Back in an hour',1);setTimeout(()=>{if(r.st==='snoozed'){r.st='open';render();toast('Reminder · '+r.ti)}},60000)}}
+ if(b.dataset.ask){const a=S.asks.find(x=>x.id==b.dataset.ask);snap();a.st=v;log((v==='done'?'David completed: ':'David started: ')+a.ti);toast(v==='done'?'Completed · Ngozi can see it':'Marked in progress',1)}
+ if(b.dataset.task){const t=S.tasks.find(x=>x.id==b.dataset.task);snap();t.l=v;if(v==='done')log('David completed: '+t.ti);toast(v==='done'?'Moved to done':'Moved to waiting',1)}
+ render()});
+
+document.addEventListener('keydown',e=>{
+ const typing=/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+ if(e.key==='/'&&!typing){e.preventDefault();$('cmdIn')&&$('cmdIn').focus();return}
+ if(e.key==='Escape'&&typing){document.activeElement.blur();return}
+ if((e.metaKey||e.ctrlKey)&&e.key==='z'&&!typing&&prev){e.preventDefault();S=JSON.parse(prev);prev=null;render();toast('Undone');return}
+ if(typing||e.metaKey||e.ctrlKey||S.role!=='boss'||S.sec.boss!=='decide')return;
+ const d=openD()[0];if(!d)return;
+ const k={a:'approved',d:'declined',l:'later'}[e.key.toLowerCase()];if(k)decide(d.id,k)});
+
+render();
+setInterval(()=>{if(!(document.activeElement&&document.activeElement.id==='cmdIn'))render()},30000);
+}
+</script>
+</body>
+</html>
